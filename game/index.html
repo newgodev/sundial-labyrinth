@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sundial Labyrinth — Sunken Vaults of the Brass Cartographer</title>
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main id="viewport" class="viewport">
+    <canvas id="worldCanvas" class="world-canvas" aria-label="Sundial Labyrinth 2.5D maze canvas"></canvas>
+
+    <!-- Live In-Game HUD -->
+    <section id="hudShell" class="hud-shell is-hidden" aria-label="Expedition telemetry and tools">
+      <header class="hud-top">
+        <div class="crest-plate">
+          <div class="crest-brand">SUNDIAL LABYRINTH</div>
+          <div id="hudVaultTitle" class="crest-vault">VAULT I · SUNDIAL ATRIUM</div>
+          <div id="hudSeedLabel" class="crest-seed">SEED #1042 · 19x13</div>
+        </div>
+
+        <div class="telemetry-bar">
+          <div class="stat-cell">
+            <span class="stat-label">TIME</span>
+            <strong id="statTime" class="stat-value">00:00.0</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">STEPS / PAR</span>
+            <strong id="statSteps" class="stat-value">0 / 32</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">SEAL KEYS</span>
+            <strong id="statKeys" class="stat-value stat-keys">0 / 1</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">CHARTED</span>
+            <strong id="statExplored" class="stat-value">12%</strong>
+          </div>
+          <div class="stat-cell stat-lantern">
+            <div class="lantern-head">
+              <span class="stat-label">LANTERN FLAME</span>
+              <strong id="lanternBarText" class="lantern-pct">100%</strong>
+            </div>
+            <div class="lantern-track">
+              <div id="lanternBarFill" class="lantern-fill"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Ornate Live Cartographer Minimap -->
+      <aside class="minimap-panel" aria-label="Live Cartographer Minimap">
+        <div class="minimap-header">
+          <span>CARTOGRAPHER MAP</span>
+          <button id="utilAtlasBtn" class="mini-btn" type="button" title="Toggle Full Atlas [M]">ATLAS [M]</button>
+        </div>
+        <canvas id="minimapCanvas" class="minimap-canvas" width="252" height="196"></canvas>
+        <div id="minimapFooterText" class="minimap-footer">CHARTED 12% · CLICK TO PATH</div>
+      </aside>
+
+      <!-- Dead-End Draft Warning & World Event Notices -->
+      <div id="deadEndIndicator" class="deadend-pill">COLD DRAFT · DEAD END AHEAD</div>
+      <div id="noticeBanner" class="notice-banner" role="status" aria-live="polite"></div>
+
+      <!-- Bottom Route-Changing Tool Dock -->
+      <footer class="hud-bottom">
+        <div class="tool-dock">
+          <button id="toolSonarBtn" class="tool-btn is-ready" type="button" title="Echo hidden passages & exit bearing [1 / Space]">
+            <span class="tool-key">1 · SPACE</span>
+            <span class="tool-name">Sonar Pulse</span>
+            <span id="toolSonarMeta" class="tool-meta">READY</span>
+          </button>
+          <button id="toolBreachBtn" class="tool-btn" type="button" title="Shatter cracked shortcut wall [2 / E]">
+            <span class="tool-key">2 · E</span>
+            <span class="tool-name">Breach Wall</span>
+            <span id="toolBreachMeta" class="tool-meta">2 LEFT</span>
+          </button>
+          <button id="toolWaystoneBtn" class="tool-btn" type="button" title="Anchor waypoint or instant recall [3 / F]">
+            <span class="tool-key">3 · F</span>
+            <span class="tool-name">Waystone</span>
+            <span id="toolWaystoneMeta" class="tool-meta">ANCHOR</span>
+          </button>
+        </div>
+
+        <div class="util-dock">
+          <button id="utilResetBtn" class="util-btn" type="button" title="Restart Vault [R]">Reset [R]</button>
+          <button id="utilMuteBtn" class="util-btn" type="button" title="Toggle Procedural Audio">Sound On</button>
+          <button id="utilMenuBtn" class="util-btn" type="button" title="Return to Title Screen">Menu</button>
+        </div>
+      </footer>
+    </section>
+
+    <!-- Title / Start Overlay -->
+    <section id="titleOverlay" class="modal-backdrop is-visible" aria-label="Title screen">
+      <div class="title-card">
+        <div class="title-eyebrow">SUNKEN VAULTS OF THE BRASS CARTOGRAPHER</div>
+        <h1 class="title-heading">SUNDIAL LABYRINTH</h1>
+        <p class="title-tagline">
+          Chart shifting stone vaults by lantern light, claim ancient solar seals, breach masonry shortcuts, and escape before your flame dies.
+        </p>
+
+        <div class="title-config">
+          <label class="config-field">
+            <span>STARTING VAULT</span>
+            <select id="vaultSelect">
+              <option value="0">Vault I · Sundial Atrium (19x13)</option>
+              <option value="1">Vault II · Sluice Cistern (21x15)</option>
+              <option value="2">Vault III · Clockwork Foundry (23x17)</option>
+              <option value="3">Vault IV · Grand Orrery (25x17)</option>
+            </select>
+          </label>
+          <label class="config-field">
+            <span>VAULT SEED</span>
+            <div class="seed-row">
+              <input id="seedInput" type="number" min="1" max="99999999" value="1042">
+              <button id="randomSeedBtn" class="secondary-btn compact-btn" type="button">Shuffle</button>
+            </div>
+          </label>
+        </div>
+
+        <div class="title-actions">
+          <button id="startPlayBtn" class="primary-btn" type="button">ENTER THE LABYRINTH</button>
+          <button id="dailySeedBtn" class="secondary-btn" type="button">PLAY DAILY VAULT</button>
+        </div>
+
+        <div class="controls-legend">
+          <div class="legend-chip"><strong>WASD / Arrows</strong> Move smoothly</div>
+          <div class="legend-chip"><strong>Click Floor / Map</strong> A* Wayfinder</div>
+          <div class="legend-chip"><strong>Space / 1</strong> Sonar Echo</div>
+          <div class="legend-chip"><strong>E / 2</strong> Breach Shortcut</div>
+          <div class="legend-chip"><strong>F / 3</strong> Waystone Warp</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Expanded Atlas Modal -->
+    <section id="atlasOverlay" class="modal-backdrop" aria-label="Expanded Cartographer Atlas">
+      <div class="atlas-card">
+        <div class="atlas-header">
+          <div>
+            <h2>CARTOGRAPHER ATLAS</h2>
+            <p>Gold line: your trail · Diamond: Seal Key · Orange block: Cracked Shortcut · Star: Sundial Exit</p>
+          </div>
+          <button id="atlasCloseBtn" class="secondary-btn compact-btn" type="button">Close [M]</button>
+        </div>
+        <canvas id="atlasCanvas" class="atlas-canvas" width="760" height="520"></canvas>
+      </div>
+    </section>
+
+    <!-- Pause Modal -->
+    <section id="pauseOverlay" class="modal-backdrop" aria-label="Pause menu">
+      <div class="compact-card">
+        <h2>EXPEDITION PAUSED</h2>
+        <p>Your lantern flame holds steady while you study the halls.</p>
+        <div class="modal-actions">
+          <button id="pauseResumeBtn" class="primary-btn" type="button">Resume [Esc]</button>
+          <button id="pauseRestartBtn" class="secondary-btn" type="button">Restart Vault</button>
+          <button id="pauseTitleBtn" class="secondary-btn" type="button">Title Screen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Vault Escaped Victory Ledger -->
+    <section id="victoryOverlay" class="modal-backdrop" aria-label="Vault escape summary">
+      <div class="victory-card">
+        <div class="victory-top">
+          <div>
+            <div class="title-eyebrow">CARTOGRAPHER RUN LEDGER</div>
+            <h2 id="victoryHeading" class="victory-heading">VAULT I ESCAPED</h2>
+            <p id="victorySub" class="victory-sub">Sundial Atrium · Seed #1042</p>
+          </div>
+          <div id="victoryGradeSeal" class="grade-seal" data-grade="S">S</div>
+        </div>
+
+        <div class="victory-body">
+          <div class="replay-panel">
+            <canvas id="victoryReplayCanvas" class="replay-canvas" width="380" height="250"></canvas>
+            <div class="replay-legend">
+              <span><i class="swatch-gold"></i>Your Route</span>
+              <span><i class="swatch-cyan"></i>Optimal Par Route</span>
+              <span><i class="swatch-exit"></i>Sundial Exit</span>
+            </div>
+          </div>
+          <div id="victoryStatsGrid" class="ledger-grid"></div>
+        </div>
+
+        <div class="modal-actions">
+          <button id="victoryNextBtn" class="primary-btn" type="button">Descend to Vault II</button>
+          <button id="victoryReplayBtn" class="secondary-btn" type="button">Replay Vault</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lantern Extinguished Modal -->
+    <section id="extinguishedOverlay" class="modal-backdrop" aria-label="Lantern extinguished">
+      <div class="compact-card">
+        <div class="title-eyebrow coral-text">THE DARKNESS CLAIMS THE HALLS</div>
+        <h2>LANTERN EXTINGUISHED</h2>
+        <p id="extinguishedStats">Your oil ran dry before reaching the Sundial Gate.</p>
+        <div class="modal-actions">
+          <button id="extinguishedRetryBtn" class="primary-btn" type="button">Rekindle &amp; Retry [R]</button>
+          <button id="extinguishedTitleBtn" class="secondary-btn" type="button">Return to Title</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
