@@ -4,6 +4,7 @@
 
 export function createAudioEngine() {
   let ctx = null;
+  let masterBus = null;
   let muted = false;
   let ambientGain = null;
   let ambientStarted = false;
@@ -15,18 +16,23 @@ export function createAudioEngine() {
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtor) return null;
       ctx = new AudioCtor();
+      masterBus = ctx.createDynamicsCompressor();
+      masterBus.threshold.setValueAtTime(-16, ctx.currentTime);
+      masterBus.ratio.setValueAtTime(6, ctx.currentTime);
+      masterBus.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-    if (!ambientStarted && ctx.state === 'running') {
+      ctx.resume().then(() => {
+        if (!muted && !ambientStarted && ctx && ctx.state === 'running') startAmbientBed();
+      }).catch(() => {});
+    } else if (!ambientStarted && ctx.state === 'running') {
       startAmbientBed();
     }
     return ctx;
   }
 
   function startAmbientBed() {
-    if (!ctx || ambientStarted) return;
+    if (!ctx || !masterBus || ambientStarted) return;
     ambientStarted = true;
     const now = ctx.currentTime;
     const oscA = ctx.createOscillator();
@@ -43,19 +49,19 @@ export function createAudioEngine() {
     filter.frequency.setValueAtTime(190, now);
 
     ambientGain.gain.setValueAtTime(0.0001, now);
-    ambientGain.gain.linearRampToValueAtTime(muted ? 0.0001 : 0.028, now + 1.4);
+    ambientGain.gain.linearRampToValueAtTime(muted ? 0.0001 : 0.026, now + 1.4);
 
     oscA.connect(filter);
     oscB.connect(filter);
     filter.connect(ambientGain);
-    ambientGain.connect(ctx.destination);
+    ambientGain.connect(masterBus);
     oscA.start(now);
     oscB.start(now);
   }
 
   function playTone(freq, duration, type = 'sine', volume = 0.12, delay = 0, endFreq = null) {
     const audio = ensureContext();
-    if (!audio) return;
+    if (!audio || !masterBus) return;
     const t0 = audio.currentTime + delay;
     const osc = audio.createOscillator();
     const gain = audio.createGain();
@@ -68,14 +74,14 @@ export function createAudioEngine() {
     gain.gain.linearRampToValueAtTime(volume, t0 + 0.015);
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     osc.connect(gain);
-    gain.connect(audio.destination);
+    gain.connect(masterBus);
     osc.start(t0);
     osc.stop(t0 + duration + 0.02);
   }
 
   function playNoiseBurst(duration, cutoffHz, volume, delay = 0, q = 1.2) {
     const audio = ensureContext();
-    if (!audio) return;
+    if (!audio || !masterBus) return;
     const t0 = audio.currentTime + delay;
     const frameCount = Math.max(1, Math.floor(audio.sampleRate * duration));
     const buffer = audio.createBuffer(1, frameCount, audio.sampleRate);
@@ -94,7 +100,7 @@ export function createAudioEngine() {
     gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
     source.connect(filter);
     filter.connect(gain);
-    gain.connect(audio.destination);
+    gain.connect(masterBus);
     source.start(t0);
   }
 

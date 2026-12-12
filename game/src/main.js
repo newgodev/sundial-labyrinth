@@ -19,6 +19,7 @@ import { renderLabyrinthScene } from './worldRenderer.js';
 function bootSundialLabyrinth() {
   const worldCanvas = document.getElementById('worldCanvas');
   const minimapCanvas = document.getElementById('minimapCanvas');
+  const atlasCanvas = document.getElementById('atlasCanvas');
   const seedInput = document.getElementById('seedInput');
   const vaultSelect = document.getElementById('vaultSelect');
 
@@ -42,7 +43,7 @@ function bootSundialLabyrinth() {
     hud.update(state);
   }
 
-  const controls = createInputManager(worldCanvas, minimapCanvas, {
+  const controls = createInputManager(worldCanvas, minimapCanvas, atlasCanvas, {
     getState: () => state,
     getScreen: () => state.screen,
     onUserGesture: () => audio.unlock(),
@@ -92,6 +93,11 @@ function bootSundialLabyrinth() {
     },
     onMinimapTileClick: (tx, ty) => {
       requestMouseMoveToTile(state, tx, ty);
+    },
+    onAtlasTileClick: (tx, ty) => {
+      if (requestMouseMoveToTile(state, tx, ty)) {
+        state.atlasOpen = false;
+      }
     },
   });
 

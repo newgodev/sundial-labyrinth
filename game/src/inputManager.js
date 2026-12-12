@@ -6,7 +6,7 @@ import { SCREEN } from './config.js';
 import { minimapPointToTile } from './minimapRenderer.js';
 import { screenToWorldTile } from './worldRenderer.js';
 
-export function createInputManager(canvas, minimapCanvas, handlers) {
+export function createInputManager(canvas, minimapCanvas, atlasCanvas, handlers) {
   const input = {
     up: false,
     down: false,
@@ -22,10 +22,14 @@ export function createInputManager(canvas, minimapCanvas, handlers) {
   }
 
   function handleKeyDown(event) {
-    if (event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'SELECT')) return;
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'SELECT') return;
     handlers.onUserGesture();
 
     const code = event.code;
+    const screen = handlers.getScreen();
+    if (tag === 'BUTTON' && (code === 'Enter' || code === 'Space')) return;
+
     if (
       code === 'ArrowUp' || code === 'ArrowDown' || code === 'ArrowLeft' || code === 'ArrowRight'
       || code === 'Space'
@@ -33,19 +37,25 @@ export function createInputManager(canvas, minimapCanvas, handlers) {
       event.preventDefault();
     }
 
-    const screen = handlers.getScreen();
-    if (screen === SCREEN.TITLE && (code === 'Enter' || code === 'Space')) {
-      handlers.onStartGame();
+    if (screen === SCREEN.TITLE) {
+      if (code === 'Enter' || code === 'Space') handlers.onStartGame();
       return;
     }
 
-    if (screen === SCREEN.VICTORY && (code === 'Enter' || code === 'Space')) {
-      handlers.onNextVault();
+    if (screen === SCREEN.VICTORY) {
+      if (code === 'Enter' || code === 'Space') handlers.onNextVault();
+      else if (code === 'KeyR') handlers.onRestartVault();
       return;
     }
 
-    if (screen === SCREEN.EXTINGUISHED && (code === 'Enter' || code === 'Space' || code === 'KeyR')) {
-      handlers.onRestartVault();
+    if (screen === SCREEN.EXTINGUISHED) {
+      if (code === 'Enter' || code === 'Space' || code === 'KeyR') handlers.onRestartVault();
+      return;
+    }
+
+    if (screen === SCREEN.PAUSED) {
+      if (code === 'KeyP' || code === 'Escape') handlers.onTogglePause();
+      else if (code === 'KeyR') handlers.onRestartVault();
       return;
     }
 
@@ -89,6 +99,7 @@ export function createInputManager(canvas, minimapCanvas, handlers) {
         break;
       case 'KeyP':
       case 'Escape':
+        clearDirections();
         handlers.onTogglePause();
         break;
       default:
@@ -138,8 +149,16 @@ export function createInputManager(canvas, minimapCanvas, handlers) {
     handlers.onUserGesture();
     const state = handlers.getState();
     if (!state || state.screen !== SCREEN.PLAYING) return;
-    const hit = minimapPointToTile(minimapCanvas, state, event.clientX, event.clientY);
+    const hit = minimapPointToTile(minimapCanvas, state, event.clientX, event.clientY, 12);
     if (hit) handlers.onMinimapTileClick(hit.x, hit.y);
+  }
+
+  function handleAtlasClick(event) {
+    handlers.onUserGesture();
+    const state = handlers.getState();
+    if (!state || state.screen !== SCREEN.PLAYING || !state.atlasOpen) return;
+    const hit = minimapPointToTile(atlasCanvas, state, event.clientX, event.clientY, 20);
+    if (hit && handlers.onAtlasTileClick) handlers.onAtlasTileClick(hit.x, hit.y);
   }
 
   window.addEventListener('keydown', handleKeyDown);
@@ -152,6 +171,7 @@ export function createInputManager(canvas, minimapCanvas, handlers) {
   });
   canvas.addEventListener('click', handleCanvasClick);
   minimapCanvas.addEventListener('click', handleMinimapClick);
+  if (atlasCanvas) atlasCanvas.addEventListener('click', handleAtlasClick);
 
   return {
     input,

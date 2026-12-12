@@ -15,16 +15,44 @@ function computeMapTransform(width, height, cols, rows, padding = 14) {
   return { cell, ox, oy, mapW, mapH };
 }
 
-export function minimapPointToTile(canvas, state, clientX, clientY) {
+export function minimapPointToTile(canvas, state, clientX, clientY, padding = 12) {
   const rect = canvas.getBoundingClientRect();
   const sx = clientX - rect.left;
   const sy = clientY - rect.top;
   const { cols, rows } = state.vault;
-  const { cell, ox, oy } = computeMapTransform(rect.width, rect.height, cols, rows, 12);
+  const { cell, ox, oy } = computeMapTransform(rect.width, rect.height, cols, rows, padding);
   const gx = Math.floor((sx - ox) / cell);
   const gy = Math.floor((sy - oy) / cell);
   if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return null;
   return { x: gx, y: gy };
+}
+
+function drawRouteTrail(ctx, trail, ox, oy, cell, stroke, lineW, warpStroke, warpW) {
+  if (trail.length <= 1) return;
+  ctx.save();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = lineW;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < trail.length; i += 1) {
+    const tx = ox + (trail[i].x + 0.5) * cell;
+    const ty = oy + (trail[i].y + 0.5) * cell;
+    if (i === 0 || trail[i].warp) ctx.moveTo(tx, ty);
+    else ctx.lineTo(tx, ty);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = warpStroke;
+  ctx.lineWidth = warpW;
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  for (let i = 1; i < trail.length; i += 1) {
+    if (!trail[i].warp) continue;
+    ctx.moveTo(ox + (trail[i - 1].x + 0.5) * cell, oy + (trail[i - 1].y + 0.5) * cell);
+    ctx.lineTo(ox + (trail[i].x + 0.5) * cell, oy + (trail[i].y + 0.5) * cell);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawCompassRose(ctx, cx, cy, r) {
@@ -131,23 +159,7 @@ export function renderCartographerMap(canvas, state, options = {}) {
     }
   }
 
-  // Traveled route golden ink line
-  if (trail.length > 1) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(204, 128, 28, 0.82)';
-    ctx.lineWidth = Math.max(1.5, cell * 0.22);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    for (let i = 0; i < trail.length; i += 1) {
-      const tx = ox + (trail[i].x + 0.5) * cell;
-      const ty = oy + (trail[i].y + 0.5) * cell;
-      if (i === 0) ctx.moveTo(tx, ty);
-      else ctx.lineTo(tx, ty);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
+  drawRouteTrail(ctx, trail, ox, oy, cell, 'rgba(218, 142, 32, 0.88)', Math.max(1.6, cell * 0.22), 'rgba(182, 155, 255, 0.82)', Math.max(1.2, cell * 0.16));
 
   // Active mouse A* path preview on minimap
   if (state.waypointPath.length > 0) {
@@ -318,11 +330,21 @@ export function renderVictoryRouteReplay(canvas, state) {
     }
   }
 
-  // Optimal shortest route (dashed glowing cyan)
+  // Highlight any breached shortcut tiles on the replay map
+  for (const bt of state.breachedTiles || []) {
+    const bx = ox + bt.x * cell;
+    const by = oy + bt.y * cell;
+    ctx.fillStyle = 'rgba(255, 148, 64, 0.78)';
+    ctx.fillRect(bx + 1, by + 1, cell - 2, cell - 2);
+  }
+
+  drawRouteTrail(ctx, trail, ox, oy, cell, '#f2a92c', Math.max(3.0, cell * 0.32), '#c4b5fd', Math.max(1.8, cell * 0.18));
+
+  // Optimal shortest standard route (dashed glowing cyan layered cleanly on top)
   if (optimalPath && optimalPath.length > 1) {
     ctx.save();
-    ctx.strokeStyle = '#38d9c4';
-    ctx.lineWidth = Math.max(2.2, cell * 0.24);
+    ctx.strokeStyle = '#3ef0d8';
+    ctx.lineWidth = Math.max(2.0, cell * 0.21);
     ctx.setLineDash([5, 4]);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -330,24 +352,6 @@ export function renderVictoryRouteReplay(canvas, state) {
     for (let i = 0; i < optimalPath.length; i += 1) {
       const tx = ox + (optimalPath[i].x + 0.5) * cell;
       const ty = oy + (optimalPath[i].y + 0.5) * cell;
-      if (i === 0) ctx.moveTo(tx, ty);
-      else ctx.lineTo(tx, ty);
-    }
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // Player's actual route (solid radiant gold)
-  if (trail.length > 1) {
-    ctx.save();
-    ctx.strokeStyle = '#f2a92c';
-    ctx.lineWidth = Math.max(2.6, cell * 0.28);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    for (let i = 0; i < trail.length; i += 1) {
-      const tx = ox + (trail[i].x + 0.5) * cell;
-      const ty = oy + (trail[i].y + 0.5) * cell;
       if (i === 0) ctx.moveTo(tx, ty);
       else ctx.lineTo(tx, ty);
     }

@@ -44,23 +44,35 @@ function pushBannerNotice(state, text, tone = 'gold', duration = 2.4) {
 
 function recomputeDynamicDeadEnds(state) {
   const { vault } = state;
+  // Keep all architectural objective chambers permanently anchored so exiting a collected key,
+  // switch, or shrine alcove never triggers a false wrong-turn penalty while breaches/gates update live.
   const anchors = [
     tileIndex(vault.start.x, vault.start.y, vault.cols),
     tileIndex(vault.exit.x, vault.exit.y, vault.cols),
+    ...vault.keys.map((k) => tileIndex(k.x, k.y, vault.cols)),
+    ...vault.switches.map((s) => tileIndex(s.x, s.y, vault.cols)),
+    ...vault.shrines.map((sh) => tileIndex(sh.x, sh.y, vault.cols)),
   ];
-  for (const k of vault.keys) {
-    if (!k.collected) anchors.push(tileIndex(k.x, k.y, vault.cols));
-  }
-  for (const s of vault.switches) {
-    if (s.toggleCount === 0) anchors.push(tileIndex(s.x, s.y, vault.cols));
-  }
-  for (const sh of vault.shrines) {
-    if (!sh.used) anchors.push(tileIndex(sh.x, sh.y, vault.cols));
-  }
   const info = analyzeDeadEnds(vault.grid, vault.cols, vault.rows, anchors);
   vault.deadEndDepth = info.depth;
   vault.deadEndDraftDx = info.draftDx;
   vault.deadEndDraftDy = info.draftDy;
+}
+
+function findNearestPassableTile(vault, gx, gy) {
+  if (isPassableTile(vault.grid[tileIndex(gx, gy, vault.cols)])) return { x: gx, y: gy };
+  for (let r = 1; r <= 3; r += 1) {
+    for (let dy = -r; dy <= r; dy += 1) {
+      for (let dx = -r; dx <= r; dx += 1) {
+        if (Math.abs(dx) + Math.abs(dy) !== r) continue;
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx <= 0 || ny <= 0 || nx >= vault.cols - 1 || ny >= vault.rows - 1) continue;
+        if (isPassableTile(vault.grid[tileIndex(nx, ny, vault.cols)])) return { x: nx, y: ny };
+      }
+    }
+  }
+  return { x: vault.start.x, y: vault.start.y };
 }
 
 export function createVaultRun(vaultIndex, seed, cumulative = null) {
@@ -113,10 +125,12 @@ export function createVaultRun(vaultIndex, seed, cumulative = null) {
     victoryDelay: 0,
     escapeSummary: null,
     atlasOpen: false,
+    breachedTiles: [],
     cumulative: cumulative || {
       totalTimeSec: 0,
       totalSteps: 0,
       vaultsCleared: 0,
+      clearedVaultIds: [],
     },
     ambientTime: 0,
   };
@@ -191,6 +205,7 @@ export function triggerBreachCharge(state, audio) {
   for (const cw of vault.crackedWalls) {
     if (cw.x === target.x && cw.y === target.y) cw.breached = true;
   }
+  state.breachedTiles.push({ x: target.x, y: target.y, isCracked: target.isCracked });
 
   player.breachCharges -= 1;
   state.toolsUsed += 1;
@@ -218,6 +233,11 @@ export function triggerWaystone(state, audio) {
   const { player, vault } = state;
 
   if (!state.waystone) {
+    const onGate = vault.gates.some((g) => g.x === player.tileX && g.y === player.tileY);
+    if (onGate) {
+      pushBannerNotice(state, 'Step off the Sluice Grate before anchoring a Waystone', 'slate', 1.8);
+      return false;
+    }
     state.waystone = { x: player.tileX, y: player.tileY, placedAt: state.timeSec };
     state.toolsUsed += 1;
     spawnParticles(state, player.x, player.y, 16, PALETTE.waystoneViolet, 0.9, 2.7, 0.7, 3.3);
@@ -226,21 +246,25 @@ export function triggerWaystone(state, audio) {
     return true;
   }
 
-  // Recall instantaneously to anchored waystone
-  const dest = state.waystone;
+  // Recall instantaneously to anchored waystone (guarding against any dynamic gate closure)
+  const safeDest = findNearestPassableTile(vault, state.waystone.x, state.waystone.y);
   spawnParticles(state, player.x, player.y, 20, PALETTE.waystoneViolet, 1.0, 3.5, 0.65, 3.6);
-  player.x = dest.x + 0.5;
-  player.y = dest.y + 0.5;
-  player.tileX = dest.x;
-  player.tileY = dest.y;
+  player.x = safeDest.x + 0.5;
+  player.y = safeDest.y + 0.5;
+  player.tileX = safeDest.x;
+  player.tileY = safeDest.y;
+  const destDepth = vault.deadEndDepth[tileIndex(safeDest.x, safeDest.y, vault.cols)];
+  player.inDeadEnd = destDepth > 0;
+  player.deadEndDepth = destDepth;
   player.lantern = Math.max(4, player.lantern - PLAYER_CONFIG.waystoneRecallCost);
   state.waypointPath = [];
   state.waystone = null;
   state.toolsUsed += 1;
-  state.trail.push({ x: dest.x, y: dest.y });
+  state.trail.push({ x: safeDest.x, y: safeDest.y, warp: true });
 
   spawnParticles(state, player.x, player.y, 22, PALETTE.exitTeal, 1.1, 3.8, 0.7, 3.8);
   updateVisibilityAndFog(state.fog, vault, player.x, player.y, computeVisionRadius(player.lantern));
+  state.breachCandidate = findBreachTarget(state);
   pushBannerNotice(state, 'RECALLED TO WAYSTONE — Escaped branch cleanly!', 'violet', 2.2);
   audio.playWaystoneRecall();
   return true;
@@ -270,12 +294,14 @@ function handleTileEntry(state, newX, newY, audio) {
   state.visitedCount[idx] = Math.min(255, state.visitedCount[idx] + 1);
 
   const depth = vault.deadEndDepth[idx];
+  const prevDepth = player.deadEndDepth;
   const wasDeadEnd = player.inDeadEnd;
   player.inDeadEnd = depth > 0;
   player.deadEndDepth = depth;
   audio.playFootstep(player.inDeadEnd);
 
-  if (player.inDeadEnd) {
+  // Wrong turns cost lantern oil when pushing into a barren dead end, never while retreating out
+  if (depth > 0 && depth >= prevDepth) {
     player.lantern = Math.max(0, player.lantern - vault.spec.deadEndStepCost);
     if (!wasDeadEnd) {
       state.wrongTurns += 1;
@@ -319,6 +345,10 @@ function handleTileEntry(state, newX, newY, audio) {
       }
       state.camera.shake = Math.max(state.camera.shake, 0.14);
       recomputeDynamicDeadEnds(state);
+      if (state.waypointPath.some((n) => !isPassableTile(vault.grid[tileIndex(n.x, n.y, vault.cols)]))) {
+        const goal = state.waypointPath[state.waypointPath.length - 1];
+        if (!requestMouseMoveToTile(state, goal.x, goal.y)) state.waypointPath = [];
+      }
       pushBannerNotice(
         state,
         opened > 0 ? 'PRESSURE PLATE ENGAGED — Sluice Gate unsealed!' : 'SLUICE GATE SHIFTED',
@@ -368,10 +398,15 @@ function triggerVaultVictory(state, audio) {
   else if (efficiencyPct < 55) grade = 'C';
 
   const nextVaultAvailable = state.vault.vaultIndex + 1 < VAULT_SPECS.length;
+  const prevCleared = Array.isArray(state.cumulative.clearedVaultIds) ? state.cumulative.clearedVaultIds : [];
+  const clearedVaultIds = prevCleared.includes(state.vault.spec.id)
+    ? prevCleared
+    : [...prevCleared, state.vault.spec.id];
   state.cumulative = {
     totalTimeSec: state.cumulative.totalTimeSec + state.timeSec,
     totalSteps: state.cumulative.totalSteps + state.steps,
-    vaultsCleared: state.cumulative.vaultsCleared + 1,
+    vaultsCleared: Math.min(VAULT_SPECS.length, clearedVaultIds.length),
+    clearedVaultIds,
   };
 
   state.escapeSummary = {

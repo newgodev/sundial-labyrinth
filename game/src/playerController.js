@@ -42,6 +42,10 @@ export function resolveMovementIntent(state, input) {
 
   while (state.waypointPath.length > 0) {
     const target = state.waypointPath[0];
+    if (tileIsSolid(state.vault, target.x, target.y)) {
+      state.waypointPath = [];
+      break;
+    }
     const tx = target.x + 0.5;
     const ty = target.y + 0.5;
     const dx = tx - state.player.x;

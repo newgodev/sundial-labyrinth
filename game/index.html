@@ -94,6 +94,15 @@
     <!-- Title / Start Overlay -->
     <section id="titleOverlay" class="modal-backdrop is-visible" aria-label="Title screen">
       <div class="title-card">
+        <svg class="title-crest" viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+          <circle cx="32" cy="32" r="27" fill="none" stroke="#d9ae5c" stroke-width="1.6" stroke-dasharray="4 3"/>
+          <circle cx="32" cy="32" r="19" fill="rgba(82,232,204,0.12)" stroke="#52e8cc" stroke-width="1.8"/>
+          <polygon points="32,4 36,24 32,29 28,24" fill="#f8d47b"/>
+          <polygon points="32,60 36,40 32,35 28,40" fill="#d9ae5c"/>
+          <polygon points="4,32 24,28 29,32 24,36" fill="#d9ae5c"/>
+          <polygon points="60,32 40,28 35,32 40,36" fill="#d9ae5c"/>
+          <circle cx="32" cy="32" r="5" fill="#52e8cc" stroke="#fff3d2" stroke-width="1.5"/>
+        </svg>
         <div class="title-eyebrow">SUNKEN VAULTS OF THE BRASS CARTOGRAPHER</div>
         <h1 class="title-heading">SUNDIAL LABYRINTH</h1>
         <p class="title-tagline">
@@ -140,7 +149,7 @@
         <div class="atlas-header">
           <div>
             <h2>CARTOGRAPHER ATLAS</h2>
-            <p>Gold line: your trail · Diamond: Seal Key · Orange block: Cracked Shortcut · Star: Sundial Exit</p>
+            <p>Click any charted corridor to auto-path · Gold: trail · Diamond: Key · Orange: Cracked Wall · Star: Exit</p>
           </div>
           <button id="atlasCloseBtn" class="secondary-btn compact-btn" type="button">Close [M]</button>
         </div>
@@ -178,8 +187,9 @@
             <canvas id="victoryReplayCanvas" class="replay-canvas" width="380" height="250"></canvas>
             <div class="replay-legend">
               <span><i class="swatch-gold"></i>Your Route</span>
-              <span><i class="swatch-cyan"></i>Optimal Par Route</span>
-              <span><i class="swatch-exit"></i>Sundial Exit</span>
+              <span><i class="swatch-cyan"></i>Optimal Par</span>
+              <span><i class="swatch-breach"></i>Breached</span>
+              <span><i class="swatch-exit"></i>Exit</span>
             </div>
           </div>
           <div id="victoryStatsGrid" class="ledger-grid"></div>
